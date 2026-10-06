@@ -1407,7 +1407,7 @@ export class BookDex extends plugin {
         const mapLabel = { book: '书籍', role: '角色', relic: '圣遗物故事', weapon: '武器', voice: '语音', plot: '剧情', map: '地图文本', anecdote: '角色逸闻', card: '月谕圣牌', backpack: '背包' }
         const lines = rows.map((r, i) => `${i + 1}. [${mapLabel[r.type]}] ${r.name}${r.snippet ? `\n  ↳ ${r.snippet}` : ''}`)
 
-        session = await this.replyChunkedListWithSession([`🔎 关键词：${keyword}`, `共找到 ${rows.length} 条`, '可引用本搜索结果发序号查看详情（可加“图片”或“语音”）'], lines, 10, session)
+        session = await this.replyChunkedListWithSession([`🔎 关键词：${keyword}`, `共找到 ${rows.length} 条`, '可引用本搜索结果发序号查看详情（可加“图片”；语音条目会连语音一起回）'], lines, 10, session)
         return true
     }
 
@@ -1803,6 +1803,33 @@ export class BookDex extends plugin {
         return this.replyStructuredText(textForText, chatTitle, tracked ? session : null)
     }
 
+    /**
+     * 语音条目回复：正文（文本或图片）照常发，语音紧跟一条。
+     *
+     * 引用语音列表 / 语音搜索结果发「序号」→ 文本 + 语音；发「序号图片」→ 图片 + 语音。
+     * 「序号语音」保留但等价于「序号」，见 README「序号规则」。
+     *
+     * 为什么不是同一条消息：语音在 QQ 里是独立的消息类型，和文本/图片塞进同一条时
+     * 客户端只留语音（NapCat 日志显示 [文本,语音] / [图片,语音] 都发出去了，群里只剩语音），
+     * 所以只能正文一条、语音紧跟一条。
+     */
+    async replyVoiceContent(entry, wantImage = false, session = null) {
+        const title = `${entry.role}语音`
+        const audioUrl = String(entry.audioUrl || "").trim()
+        // 有音频时不写「【语音】可播放」（语音马上跟着来）；没有音频时保留「缺失」提示
+        const text = renderVoiceEntryText(entry, { audioFlag: !audioUrl })
+        const ret = await this.replyContent(title, text, wantImage, session)
+        if (!audioUrl) return ret
+
+        try {
+            const res = await sendVoiceRecord(this.e, audioUrl)
+            if (isReplyError(res)) logger.warn("[bookdex.replyVoiceContent] 语音发送失败：", res?.message || res)
+        } catch (err) {
+            logger.warn("[bookdex.replyVoiceContent] 语音发送失败：", err?.message || err)
+        }
+        return ret
+    }
+
     // replyPlotContent
     /* ── 扩展频道（图鉴类，可在网页设置里勾选频道与模块）──────────────── */
 
@@ -2085,6 +2112,7 @@ export class BookDex extends plugin {
         const text = String(raw || '').trim()
         return {
             wantImage: /图片$/.test(text),
+            // 语音条目的音频已并入「序号」的回复（见 replyVoiceContent），这里只作写法识别
             wantVoice: /语音$/.test(text),
             wantText: !/图片$/.test(text)
         }
@@ -2139,7 +2167,8 @@ export class BookDex extends plugin {
         const idx = Number(normalized.replace(/(文本|图片|语音)$/, ''))
         if (!idx || idx < 1) return false
 
-        const { wantImage, wantVoice } = this.outputMode(normalized)
+        // 「序号语音」与「序号」等价：语音已随文本/图片一起回，不再单独成条
+        const { wantImage } = this.outputMode(normalized)
         const session = await this.getMatchedSessionForIndex()
 
         // 仅在“引用了 bookdex 自己发出的消息”时响应纯数字，否则静默
@@ -2232,9 +2261,7 @@ export class BookDex extends plugin {
         if (session?.type === 'voice-entry' && Array.isArray(session.entries)) {
             const entry = session.entries[idx - 1]
             if (!entry) return this.reply('序号超出范围，请先重新打开语音列表')
-            if (wantVoice) return sendVoiceRecord(this.e, entry.audioUrl)
-            const text = renderVoiceEntryText(entry)
-            return this.replyContent(`${entry.role}语音`, text, wantImage)
+            return this.replyVoiceContent(entry, wantImage)
         }
 
         if (session?.type === 'weapon' && Array.isArray(session.weapons)) {
@@ -2289,9 +2316,7 @@ export class BookDex extends plugin {
             }
             if (row.type === 'voice') {
                 const entry = { role: row.role, lang: row.lang, name: row.voiceName, text: row.text, audioUrl: row.audioUrl }
-                if (wantVoice) return sendVoiceRecord(this.e, entry.audioUrl)
-                const text = renderVoiceEntryText(entry)
-                return this.replyContent(`${entry.role}语音`, text, wantImage)
+                return this.replyVoiceContent(entry, wantImage)
             }
             if (row.type === 'plot') {
                 const f = resolvePlotFile(row)
