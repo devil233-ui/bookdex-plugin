@@ -1923,7 +1923,7 @@ export class BookDex extends plugin {
         const channel = extraChannelByName(match?.[1])
         if (!channel) return false
         await this.reply(`开始更新${channel.name}（按网页里勾选的模块），请稍等…`)
-        const reporter = this.makeReporter(`${channel.name}更新`, { silent: true })
+        const reporter = this.makeUpdateReporter(`${channel.name}更新`, true)
         try {
             const ret = await fetchExtraChannel(channel.key, reporter)
             if (ret.skipped) return this.reply(`${channel.name}在网页设置里是关闭状态，先打开再更新`)
@@ -1939,7 +1939,7 @@ export class BookDex extends plugin {
         const channel = extraChannelByName(match?.[1])
         if (!channel) return false
         await this.reply(`开始强制核对${channel.name}：逐条重新解析（按当前勾选），条目多时较慢…`)
-        const reporter = this.makeReporter(`${channel.name}强制核对`, { silent: true })
+        const reporter = this.makeUpdateReporter(`${channel.name}强制核对`, true)
         try {
             const ret = await fetchExtraChannel(channel.key, reporter, { deepCompare: true })
             return this.replySummary([{ label: channel.name, total: ret.total, updated: ret.updated, failed: ret.failed }], `${channel.name}强制核对完成`)
@@ -1949,10 +1949,26 @@ export class BookDex extends plugin {
         }
     }
 
+    /** 图鉴频道的更新汇总：[{label,total,updated,failed}] → 一条文本 */
+    async replySummary(results = [], title = '图鉴更新完成') {
+        const list = (results || []).map(r => ({
+            label: String(r.label || ''),
+            total: Number(r.total || 0),
+            updated: Number(r.updated || 0),
+            failed: Number(r.failed || 0)
+        }))
+        const lines = [`${title}：共 ${list.reduce((n, r) => n + r.total, 0)} 条`]
+        for (const r of list) {
+            lines.push(`${r.label}：扫描 ${r.total}，实际覆盖 ${r.updated}${r.failed ? `，失败 ${r.failed}` : ''}`)
+        }
+        if (list.length && list.every(r => !r.updated)) lines.push('本轮没有检测到增量内容')
+        return this.reply(lines.join('\n'))
+    }
+
     /** #图鉴更新：按配置更新所有已启用的图鉴频道 */
     async updateAllExtraChannels() {
         await this.reply(`开始更新图鉴类频道（共 ${EXTRA_CHANNELS.length} 个，按网页勾选），请稍等…`)
-        const reporter = this.makeReporter('图鉴更新', { silent: true })
+        const reporter = this.makeUpdateReporter('图鉴更新', true)
         const results = await fetchAllExtraChannels(reporter)
         return this.replySummary(results.map(r => ({ label: r.label, total: r.total, updated: r.updated, failed: r.failed })), '图鉴更新完成')
     }
