@@ -1882,8 +1882,16 @@ export class BookDex extends plugin {
     }
 
     /** 读取一个扩展频道条目（正文 + 原位置内联图片） */
-    async replyExtraItem(item, session = null) {
+    async replyExtraItem(item, session = null, wantImage = false) {
         const chatTitle = item.url ? `${item.name}\n${item.url}` : item.name
+        const text = (item.richSections || []).map(sec => `【${sec.title}】\n${sec.text || ''}`).join('\n\n').trim()
+        if (wantImage) {
+            try {
+                return await this.replyRichItemContent(item, chatTitle, text, session, item.meta || [])
+            } catch (err) {
+                logger.warn('[bookdex.extraItem]', err?.message || err)
+            }
+        }
         if (hasInlineImages(item)) {
             try {
                 const nodes = buildInlineNodes(item)
@@ -1892,7 +1900,6 @@ export class BookDex extends plugin {
                 logger.warn('[bookdex.extraItem]', err?.message || err)
             }
         }
-        const text = (item.richSections || []).map(sec => `【${sec.title}】\n${sec.text || ''}`).join('\n\n').trim()
         if (!text) return this.reply(`${item.name}：当前勾选的模块没有可用内容，可在网页设置里放开对应模块`)
         return this.replyContent(item.name, text, false, session, item)
     }
@@ -1904,11 +1911,12 @@ export class BookDex extends plugin {
         if (!channel) return false
         const keyword = this.trimOutputSuffix(String(match[2] || '').trim())
         if (!keyword) return false
+        const { wantImage } = this.outputMode(match[2] || '')
         const found = await findExtraItemByName(channel.key, keyword)
         if (found?.item) {
             const item = await loadExtraItem(channel.key, found.item.id)
             if (!item) return this.reply(`这条${channel.name}内容还没有下载到本地，可以先执行 #${channel.name}更新`)
-            return this.replyExtraItem(item)
+            return this.replyExtraItem(item, null, wantImage)
         }
         if (found?.ambiguous?.length) {
             const session = this.saveSession({ type: 'extra', channel: channel.key, items: found.ambiguous.map(it => ({ id: it.id, name: it.name })) })
@@ -2295,7 +2303,7 @@ export class BookDex extends plugin {
             if (!meta) return this.reply('序号超出范围，请先重新打开该频道')
             const item = await loadExtraItem(session.channel, meta.id)
             if (!item) return this.reply('这条内容还没有下载到本地，可以先执行对应频道更新')
-            return this.replyExtraItem(item)
+            return this.replyExtraItem(item, session, wantImage)
         }
 
         if (session?.type === 'search' && Array.isArray(session.results)) {
@@ -2640,7 +2648,7 @@ export class BookDex extends plugin {
             const extraHit = await findExtraItemByName(channel.key, title)
             if (extraHit?.item) {
                 const extraItem = await loadExtraItem(channel.key, extraHit.item.id)
-                if (extraItem) return this.replyExtraItem(extraItem)
+                if (extraItem) return this.replyExtraItem(extraItem, null, wantImage)
             }
             if (extraHit?.ambiguous?.length) {
                 const extraSession = this.saveSession({ type: 'extra', channel: channel.key, items: extraHit.ambiguous.map(it => ({ id: it.id, name: it.name })) })
