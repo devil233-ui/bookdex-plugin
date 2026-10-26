@@ -1887,7 +1887,7 @@ export class BookDex extends plugin {
         const text = (item.richSections || []).map(sec => `【${sec.title}】\n${sec.text || ''}`).join('\n\n').trim()
         if (wantImage) {
             try {
-                return await this.replyRichItemContent(item, chatTitle, text, session, item.meta || [])
+                return await this.replyRichItemContent(item, chatTitle, text, wantImage, session, item.meta || [])
             } catch (err) {
                 logger.warn('[bookdex.extraItem]', err?.message || err)
             }
