@@ -91,6 +91,7 @@ import {
     loadExtraItem,
     findExtraItemByName,
     searchExtraIndex,
+    searchExtraItems,
     extraChannelStatus
 } from '../lib/bookdex/core/extra-channels.js'
 import { searchBwiki, formatBwikiError } from '../lib/bookdex/core/bwiki.js'
@@ -1395,7 +1396,19 @@ export class BookDex extends plugin {
     async replySearch(keyword, types, { bwiki = false } = {}) {
         await this.reply(`🔎 正在搜索：${keyword}`)
         const rows = await this.runTextSearch(keyword, types)
-        if (!rows.length) {
+        const extraRows = types === null
+            ? await Promise.all(EXTRA_CHANNELS.map(async channel => {
+                const hits = await searchExtraItems(channel.key, keyword)
+                return hits.map(({ item, snippet }) => ({
+                    type: channel.key,
+                    id: String(item.id),
+                    name: item.name,
+                    snippet
+                }))
+            }))
+            : []
+        const allRows = [...rows, ...extraRows.flat()]
+        if (!allRows.length) {
             // 全局搜索（#搜索）在米游社文本库没有命中时，退到 bwiki 找词条
             if (bwiki) return this.replyBwikiFallback(keyword)
             return this.reply(`未找到关键词“${keyword}”`)
@@ -1403,13 +1416,13 @@ export class BookDex extends plugin {
 
         let session = this.saveSession({
             type: 'search',
-            results: rows
+            results: allRows
         })
 
-        const mapLabel = { book: '书籍', role: '角色', relic: '圣遗物故事', weapon: '武器', voice: '语音', plot: '剧情', map: '地图文本', anecdote: '角色逸闻', card: '月谕圣牌', backpack: '背包' }
-        const lines = rows.map((r, i) => `${i + 1}. [${mapLabel[r.type]}] ${r.name}${r.snippet ? `\n  ↳ ${r.snippet}` : ''}`)
+        const mapLabel = { book: '书籍', role: '角色', relic: '圣遗物故事', weapon: '武器', voice: '语音', plot: '剧情', map: '地图文本', anecdote: '角色逸闻', card: '月谕圣牌', backpack: '背包', ...Object.fromEntries(EXTRA_CHANNELS.map(channel => [channel.key, channel.name])) }
+        const lines = allRows.map((r, i) => `${i + 1}. [${mapLabel[r.type] || r.type}] ${r.name}${r.snippet ? `\n  ↳ ${r.snippet}` : ''}`)
 
-        session = await this.replyChunkedListWithSession([`🔎 关键词：${keyword}`, `共找到 ${rows.length} 条`, '可引用本搜索结果发序号查看详情（可加“图片”；语音条目会连语音一起回）'], lines, 10, session)
+        session = await this.replyChunkedListWithSession([`🔎 关键词：${keyword}`, `共找到 ${allRows.length} 条`, '可引用本搜索结果发序号查看详情（可加“图片”；语音条目会连语音一起回）'], lines, 10, session)
         return true
     }
 
@@ -1493,7 +1506,7 @@ export class BookDex extends plugin {
     async searchAll() {
         const keyword = this.e.msg.replace(/^#搜索\s*/, '').trim()
         if (!keyword) return this.reply('请输入关键词')
-        return this.replySearch(keyword, ['book', 'role', 'relic', 'weapon', 'voice', 'plot', 'map', 'anecdote', 'card', 'backpack'], { bwiki: true })
+        return this.replySearch(keyword, null, { bwiki: true })
     }
 
     async searchBooks() {
@@ -2376,6 +2389,11 @@ export class BookDex extends plugin {
                 if (!f || !fss.existsSync(f)) return this.reply(`未找到背包：${row.name}`)
                 const item = JSON.parse(await fs.readFile(f, 'utf8'))
                 return this.replyBackpackContent(item, wantImage)
+            }
+            if (EXTRA_CHANNELS.some(channel => channel.key === row.type)) {
+                const item = await loadExtraItem(row.type, row.id)
+                if (!item) return this.reply(`未找到${row.type}条目：${row.name}`)
+                return this.replyExtraItem(item, session, wantImage)
             }
         }
 
