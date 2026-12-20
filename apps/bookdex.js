@@ -634,7 +634,8 @@ export class BookDex extends plugin {
                 { key: 'offering', label: '地区供奉与聚所数据', check: () => fetchExtraChannel('offering', { dryRun: true }), exec: ({ deepCompare = false } = {}) => fetchExtraChannel('offering', { ...this.makeUpdateReporter('地区供奉与聚所更新', silent, 500), deepCompare }) },
                 { key: 'tutorial', label: '教程数据', check: () => fetchExtraChannel('tutorial', { dryRun: true }), exec: ({ deepCompare = false } = {}) => fetchExtraChannel('tutorial', { ...this.makeUpdateReporter('教程更新', silent, 500), deepCompare }) },
                 { key: 'nerven', label: '幽境危战数据', check: () => fetchExtraChannel('nerven', { dryRun: true }), exec: ({ deepCompare = false } = {}) => fetchExtraChannel('nerven', { ...this.makeUpdateReporter('幽境危战更新', silent, 500), deepCompare }) },
-                { key: 'gaze', label: '灰眸数据', check: () => fetchExtraChannel('gaze', { dryRun: true }), exec: ({ deepCompare = false } = {}) => fetchExtraChannel('gaze', { ...this.makeUpdateReporter('灰眸更新', silent, 500), deepCompare }) }
+                { key: 'gaze', label: '灰眸数据', check: () => fetchExtraChannel('gaze', { dryRun: true }), exec: ({ deepCompare = false } = {}) => fetchExtraChannel('gaze', { ...this.makeUpdateReporter('灰眸更新', silent, 500), deepCompare }) },
+                { key: 'dress', label: '装扮数据', check: () => fetchExtraChannel('dress', { dryRun: true }), exec: ({ deepCompare = false } = {}) => fetchExtraChannel('dress', { ...this.makeUpdateReporter('装扮更新', silent, 500), deepCompare }) }
             ]
 
             const confirmCheck = async (item) => {
