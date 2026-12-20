@@ -607,7 +607,8 @@ export class BookDex extends plugin {
                 map: '地图文本',
                 anecdote: '角色逸闻',
                 card: '月谕圣牌',
-                backpack: '背包'
+                backpack: '背包',
+                ...Object.fromEntries(EXTRA_CHANNELS.map(channel => [channel.key, channel.name]))
             }
             const forcedKeys = new Set(
                 (Array.isArray(forceModules) ? forceModules : [])
